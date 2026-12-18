@@ -106,6 +106,20 @@ if (navigator.wakeLock && navigator.wakeLock.request) {
     return { released: false, type: "screen", release: () => Promise.resolve(), addEventListener() {}, removeEventListener() {} };
   });
 }
+// Guarda todo AudioContext criado pelo emulador, para poder destravar o som no primeiro toque.
+// Hipótese (17/12/2026): no atalho da tela inicial o som nasce "suspenso" e o emulador, que anda no ritmo
+// do som, trava depois de poucos quadros (print: 5 quadros, 0/s). No Safari o toque em "Abrir ROM" já liberava o som.
+window.AUDIO_CTXS = [];
+for (const key of ["AudioContext", "webkitAudioContext"]) {
+  const Orig = window[key];
+  if (!Orig) continue;
+  window[key] = class extends Orig { constructor(...a) { super(...a); window.AUDIO_CTXS.push(this); } };
+}
+function unlockAudio() {
+  for (const c of window.AUDIO_CTXS) if (c.state !== "running") c.resume().catch(() => {});
+}
+for (const ev of ["touchstart", "touchend", "click"]) document.addEventListener(ev, unlockAudio, true);
+
 for (const AC of [window.AudioContext, window.webkitAudioContext]) {
   if (!AC || !AC.prototype.resume || AC.prototype.__diag) continue;
   const origResume = AC.prototype.resume;
@@ -268,9 +282,13 @@ function startDiag(core, file) {
   const el = document.getElementById("diag");
   let lastErr = "—";
   // Wake Lock negado é só o navegador recusando "não apagar a tela": não é erro do jogo
-  const grab = (m) => { m = String(m); if (/Wake Lock/i.test(m)) return; lastErr = m.slice(0, 140); };
+  const grab = (m) => { m = String(m); if (/Wake Lock/i.test(m)) return; lastErr = m.slice(0, 260); };
   window.addEventListener("error", (e) => grab(e.message));
-  window.addEventListener("unhandledrejection", (e) => grab(e.reason && (e.reason.name + ": " + e.reason.message) || e.reason));
+  window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason;
+    const where = r && r.stack ? " @ " + String(r.stack).split("\n").filter(Boolean).slice(0, 2).join(" < ").slice(0, 120) : "";
+    grab(r && (r.name + ": " + r.message + where) || r);
+  });
   const oe = console.error; console.error = function (...a) { grab(a.join(" ")); oe.apply(console, a); };
   let prev = 0;
   setInterval(() => {
@@ -280,7 +298,8 @@ function startDiag(core, file) {
     try { res = gm.getVideoDimensions("width") + "x" + gm.getVideoDimensions("height"); } catch (e) {}
     const st = !emu ? "carregando" : emu.failedToStart ? "FALHOU" : emu.started ? "rodando" : "iniciando";
     const tags = [...new Set(window.DIAG_TAGS)].join(" | ") || "—";
-    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}\norigem: ${tags}`;
+    const som = window.AUDIO_CTXS.map((c) => c.state).join(",") || "nenhum";
+    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}\norigem: ${tags}\nsom: ${som}`;
   }, 1000);
 }
 </script>
