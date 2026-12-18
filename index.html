@@ -45,6 +45,22 @@
   #stick { position: absolute; z-index: 40; width: 150px; height: 150px; border-radius: 50%;
     left: calc(var(--sl) + 26px); bottom: calc(var(--sb) + 50px);
     background: rgba(0,0,0,.22); border: 1.5px solid rgba(255,255,255,.35); touch-action: none; }
+  /* modo cruz: mesmo lugar do analógico, 4 direções, um passo por toque */
+  #stick.cross { background: none; border: none; border-radius: 0; }
+  #stick.cross #knob { display: none; }
+  .arm { display: none; position: absolute; background: rgba(0,0,0,.28); border: 1.5px solid rgba(255,255,255,.45);
+    pointer-events: none; }
+  #stick.cross .arm { display: block; }
+  .arm.on { background: rgba(255,255,255,.35); }
+  .arm-u { left: 50px; top: 0;     width: 50px; height: 52px; border-radius: 8px 8px 0 0; border-bottom: none; }
+  .arm-d { left: 50px; bottom: 0;  width: 50px; height: 52px; border-radius: 0 0 8px 8px; border-top: none; }
+  .arm-l { top: 50px;  left: 0;    width: 52px; height: 50px; border-radius: 8px 0 0 8px; border-right: none; }
+  .arm-r { top: 50px;  right: 0;   width: 52px; height: 50px; border-radius: 0 8px 8px 0; border-left: none; }
+  .arm-c { left: 50px; top: 50px;  width: 50px; height: 50px; border: none; }
+  #padToggle { position: absolute; z-index: 41; width: 38px; height: 38px; border-radius: 50%;
+    left: calc(var(--sl) + 26px + 150px + 6px); bottom: calc(var(--sb) + 50px + 150px - 38px);
+    background: rgba(0,0,0,.28); border: 1.5px solid rgba(255,255,255,.45); color: rgba(255,255,255,.85);
+    font: 18px/36px -apple-system, system-ui, sans-serif; text-align: center; touch-action: manipulation; }
   #knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
     border-radius: 50%; background: rgba(255,255,255,.30); border: 1.5px solid rgba(255,255,255,.55);
     pointer-events: none; }
@@ -92,7 +108,7 @@
   <div id="err"></div>
 </div>
 
-<div id="game"><div id="player"></div><div id="stick"><div id="knob"></div></div><div id="diag"></div></div>
+<div id="game"><div id="player"></div><div id="stick"><div id="knob"></div><div class="arm arm-u"></div><div class="arm arm-d"></div><div class="arm arm-l"></div><div class="arm arm-r"></div><div class="arm arm-c"></div></div><div id="padToggle" title="Analógico / cruz"></div><div id="diag"></div></div>
 
 <script>
 // ---------- etiquetas de erro: separa "Wake Lock" (tela não apagar) de "som bloqueado" ----------
@@ -136,8 +152,9 @@ const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";
 const CORES = { sfc: "snes", smc: "snes", gb: "gb", gbc: "gb", gba: "gba" };
 
 // IDs do RetroPad (libretro): B=0 Y=1 Select=2 Start=3 Cima=4 Baixo=5 Esq=6 Dir=7 A=8 X=9 L=10 R=11
-const START  = { type: "button", text: "Start",  id: "start",  location: "center", left: 70, input_value: 3, block: true };
-const SELECT = { type: "button", text: "Select", id: "select", location: "center", left: -16, input_value: 2, block: true };
+// Start acima do L (esquerda), Select acima do R (direita) — decisão da Mariana, 17/12/2026
+const START  = { type: "button", text: "Start",  id: "start",  location: "left",  left: 3,  top: -105, input_value: 3, block: true };
+const SELECT = { type: "button", text: "Select", id: "select", location: "right", left: 97, top: -105, input_value: 2, block: true };
 // losango de 170x170, botões de 58: centro de cada um a 56px do centro
 const POS = { top: [56, 0], left: [0, 56], right: [112, 56], bottom: [56, 112] };
 const btn = (text, id, v, p) => ({ type: "button", text, id, location: "right", left: POS[p][0], top: POS[p][1], input_value: v, bold: true });
@@ -237,10 +254,28 @@ window.addEventListener("resize", () => {
 // Lê o toque na tela, converte para a direção "do jogo" (desfaz o giro) e aperta até 2 direções (diagonal).
 function setupStick() {
   const base = document.getElementById("stick"), knob = document.getElementById("knob");
+  const toggle = document.getElementById("padToggle");
+  const arms = { 4: base.querySelector(".arm-u"), 5: base.querySelector(".arm-d"), 6: base.querySelector(".arm-l"), 7: base.querySelector(".arm-r") };
+  // modo guardado no aparelho: "stick" (analógico) ou "cross" (cruz)
+  let mode = localStorage.getItem("padMode") === "cross" ? "cross" : "stick";
+  const applyMode = () => {
+    base.classList.toggle("cross", mode === "cross");
+    toggle.textContent = mode === "cross" ? "◎" : "✚";   // mostra para qual modo o toque vai trocar
+  };
+  applyMode();
+  const flip = (e) => {
+    e.preventDefault(); e.stopPropagation();
+    mode = mode === "cross" ? "stick" : "cross";
+    try { localStorage.setItem("padMode", mode); } catch (_) {}
+    applyMode();
+  };
+  toggle.addEventListener("touchend", flip, { passive: false });
+  toggle.addEventListener("click", flip);
   const RADIUS = 48, DEAD = 12, DIAG = 0.38;  // 0.38 ≈ sen 22,5°: divide o círculo em 8 fatias
   let touchId = null, held = { 4: 0, 5: 0, 6: 0, 7: 0 };
   const press = (id, v) => {
     if (held[id] === v) return; held[id] = v;
+    if (arms[id]) arms[id].classList.toggle("on", !!v);
     try { window.EJS_emulator.gameManager.simulateInput(0, id, v); } catch (e) {}
   };
   const update = (t) => {
@@ -253,6 +288,13 @@ function setupStick() {
     knob.style.transform = `translate(${cx * k}px, ${cy * k}px)`;
     if (len < DEAD) { [4, 5, 6, 7].forEach((id) => press(id, 0)); return; }
     const nx = cx / len, ny = cy / len;
+    if (mode === "cross") {
+      // cruz: só uma direção por vez, a do eixo mais forte (bom para menus)
+      const horiz = Math.abs(nx) > Math.abs(ny);
+      press(4, !horiz && ny < 0 ? 1 : 0); press(5, !horiz && ny > 0 ? 1 : 0);
+      press(6, horiz && nx < 0 ? 1 : 0);  press(7, horiz && nx > 0 ? 1 : 0);
+      return;
+    }
     press(4, ny < -DIAG ? 1 : 0); press(5, ny > DIAG ? 1 : 0);
     press(6, nx < -DIAG ? 1 : 0); press(7, nx > DIAG ? 1 : 0);
   };
