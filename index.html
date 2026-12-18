@@ -126,7 +126,17 @@ document.getElementById("rom").addEventListener("change", (ev) => {
     core = { snes: "snes", gbc: "gb", gb: "gb", gba: "gba" }[(pick || "").trim().toLowerCase()];
   }
   if (!core) { document.getElementById("err").textContent = "Não reconheci o console de " + name; return; }
-  start(file, name, core);
+  // No atalho da tela inicial o iOS pode cassar a permissão de leitura do arquivo depois de alguns segundos
+  // (o EmulatorJS só lia a ROM depois de baixar o core). Aqui a ROM é copiada para a memória na hora da escolha.
+  const errEl = document.getElementById("err");
+  errEl.style.color = "#bbb"; errEl.textContent = "Lendo a ROM…";
+  file.arrayBuffer().then((buf) => {
+    errEl.textContent = "";
+    start(new File([buf], name), name, core);
+  }).catch((e) => {
+    errEl.style.color = "";
+    errEl.textContent = "Não consegui ler o arquivo (etapa: leitura da ROM): " + (e && e.name) + " – " + (e && e.message);
+  });
 });
 
 function start(file, name, core) {
@@ -161,7 +171,7 @@ function startDiag(core, file) {
   // Wake Lock negado é só o navegador recusando "não apagar a tela": não é erro do jogo
   const grab = (m) => { m = String(m); if (/Wake Lock/i.test(m)) return; lastErr = m.slice(0, 140); };
   window.addEventListener("error", (e) => grab(e.message));
-  window.addEventListener("unhandledrejection", (e) => grab(e.reason && e.reason.message || e.reason));
+  window.addEventListener("unhandledrejection", (e) => grab(e.reason && (e.reason.name + ": " + e.reason.message) || e.reason));
   const oe = console.error; console.error = function (...a) { grab(a.join(" ")); oe.apply(console, a); };
   let prev = 0;
   setInterval(() => {
