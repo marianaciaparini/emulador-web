@@ -24,19 +24,30 @@
   #err { color: #ff7b7b; font-size: 14px; min-height: 1em; }
 
   /* ---------- tela de jogo ---------- */
-  #game { position: fixed; inset: 0; display: none; background: #000; }
+  #game { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: none; background: #000;
+    --sl: env(safe-area-inset-left); --sr: env(safe-area-inset-right);
+    --st: env(safe-area-inset-top);  --sb: env(safe-area-inset-bottom); }
   #game.on { display: block; }
+  /* celular em pé: o jogo é girado 90° por software (como nos jogos), sem pedir para virar.
+     Girado no sentido horário: a borda esquerda do jogo fica no topo do celular (notch)
+     e a direita fica na base (barra de troca de app). */
+  #game.rot { transform-origin: 0 0;
+    --sl: env(safe-area-inset-top); --sr: env(safe-area-inset-bottom);
+    --st: env(safe-area-inset-right); --sb: env(safe-area-inset-left); }
   /* jogo dentro da área segura do iPhone: fora do notch, dos cantos arredondados e da barra de troca de app */
   #player { position: absolute; width: auto; height: auto;
-    top: env(safe-area-inset-top); bottom: env(safe-area-inset-bottom);
-    left: env(safe-area-inset-left); right: env(safe-area-inset-right); }
+    top: var(--st); bottom: var(--sb); left: var(--sl); right: var(--sr); }
   #player .ejs_virtualGamepad_open { top: 10px !important; right: 10px !important; width: 30px !important; height: 30px !important; }
-  #diag { position: absolute; top: calc(env(safe-area-inset-top) + 6px); left: calc(env(safe-area-inset-left) + 8px);
+  #diag { position: absolute; top: calc(var(--st) + 6px); left: calc(var(--sl) + 8px);
     z-index: 50; font: 11px/1.3 ui-monospace, Menlo, monospace; color: #0f0; background: rgba(0,0,0,.6);
     padding: 3px 6px; border-radius: 6px; pointer-events: none; max-width: 60%; white-space: pre-wrap; }
-  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
-    background: #000; z-index: 999; font-size: 18px; padding: 30px; text-align: center; }
-  @media (orientation: portrait) { #game.on ~ #rotate { display: flex; } }
+  /* analógico próprio (o do EmulatorJS não sabe que a tela foi girada) */
+  #stick { position: absolute; z-index: 40; width: 150px; height: 150px; border-radius: 50%;
+    left: calc(var(--sl) + 26px); bottom: calc(var(--sb) + 50px);
+    background: rgba(0,0,0,.22); border: 1.5px solid rgba(255,255,255,.35); touch-action: none; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+    border-radius: 50%; background: rgba(255,255,255,.30); border: 1.5px solid rgba(255,255,255,.55);
+    pointer-events: none; }
 
   /* ---------- gamepad transparente por cima do jogo ---------- */
   #player .ejs_virtualGamepad_parent { bottom: 0 !important; top: 0; height: 100%; pointer-events: none; }
@@ -81,8 +92,7 @@
   <div id="err"></div>
 </div>
 
-<div id="game"><div id="player"></div><div id="diag"></div></div>
-<div id="rotate">Vire o celular de lado.</div>
+<div id="game"><div id="player"></div><div id="stick"><div id="knob"></div></div><div id="diag"></div></div>
 
 <script>
 // ---------- etiquetas de erro: separa "Wake Lock" (tela não apagar) de "som bloqueado" ----------
@@ -112,8 +122,6 @@ const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";
 const CORES = { sfc: "snes", smc: "snes", gb: "gb", gbc: "gb", gba: "gba" };
 
 // IDs do RetroPad (libretro): B=0 Y=1 Select=2 Start=3 Cima=4 Baixo=5 Esq=6 Dir=7 A=8 X=9 L=10 R=11
-const STICK = { type: "zone", id: "stick", location: "left", left: "50%", top: "50%",
-                joystickInput: false, color: "white", inputValues: [4, 5, 6, 7] };
 const START  = { type: "button", text: "Start",  id: "start",  location: "center", left: 70, input_value: 3, block: true };
 const SELECT = { type: "button", text: "Select", id: "select", location: "center", left: -16, input_value: 2, block: true };
 // losango de 170x170, botões de 58: centro de cada um a 56px do centro
@@ -124,10 +132,10 @@ const SHOULDER_L = { type: "button", text: "​L", id: "l", location: "left",  l
 const SHOULDER_R = { type: "button", text: "​R", id: "r", location: "right", left: 94, top: -60, input_value: 11, bold: true, block: true };
 
 const PADS = {
-  snes: [STICK, btn("X","x",9,"top"), btn("Y","y",1,"left"), btn("A","a",8,"right"), btn("B","b",0,"bottom"),
+  snes: [btn("X","x",9,"top"), btn("Y","y",1,"left"), btn("A","a",8,"right"), btn("B","b",0,"bottom"),
          SHOULDER_L, SHOULDER_R, START, SELECT],
-  gba:  [STICK, btn("A","a",8,"right"), btn("B","b",0,"bottom"), SHOULDER_L, SHOULDER_R, START, SELECT],
-  gb:   [STICK, btn("A","a",8,"right"), btn("B","b",0,"bottom"), START, SELECT],
+  gba:  [btn("A","a",8,"right"), btn("B","b",0,"bottom"), SHOULDER_L, SHOULDER_R, START, SELECT],
+  gb:   [btn("A","a",8,"right"), btn("B","b",0,"bottom"), START, SELECT],
 };
 
 document.getElementById("rom").addEventListener("change", (ev) => {
@@ -174,11 +182,82 @@ function start(file, name, core) {
   window.EJS_VirtualGamepadSettings = PADS[core];
 
   startDiag(core, file);
+  layoutGame();
+  setupStick();
+  window.EJS_onGameStart = () => { try { window.EJS_emulator.handleResize(); } catch (e) {} };
 
   const s = document.createElement("script");
   s.src = EJS_DATA + "loader.js";
   s.onerror = () => { document.getElementById("err").textContent = "Não consegui baixar o emulador (sem internet?)."; };
   document.body.appendChild(s);
+}
+
+// ---------- giro automático ----------
+// Celular em pé: gira o jogo 90° por CSS. Celular deitado: normal. Recalcula a cada giro/redimensionamento.
+let ROTATED = false;
+function layoutGame() {
+  const g = document.getElementById("game");
+  const w = window.innerWidth, h = window.innerHeight;
+  ROTATED = h > w;
+  g.classList.toggle("rot", ROTATED);
+  if (ROTATED) {
+    g.style.width = h + "px"; g.style.height = w + "px";
+    g.style.transform = `translateX(${w}px) rotate(90deg)`;
+  } else {
+    g.style.width = w + "px"; g.style.height = h + "px";
+    g.style.transform = "";
+  }
+}
+let relayoutTimer;
+window.addEventListener("resize", () => {
+  if (!document.getElementById("game").classList.contains("on")) return;
+  clearTimeout(relayoutTimer);
+  relayoutTimer = setTimeout(() => {
+    layoutGame();
+    try { window.EJS_emulator.handleResize(); } catch (e) {}  // EmulatorJS reajusta o canvas ao novo tamanho
+  }, 120);
+});
+
+// ---------- analógico ----------
+// IDs do D-pad no RetroPad: cima 4, baixo 5, esquerda 6, direita 7.
+// Lê o toque na tela, converte para a direção "do jogo" (desfaz o giro) e aperta até 2 direções (diagonal).
+function setupStick() {
+  const base = document.getElementById("stick"), knob = document.getElementById("knob");
+  const RADIUS = 48, DEAD = 12, DIAG = 0.38;  // 0.38 ≈ sen 22,5°: divide o círculo em 8 fatias
+  let touchId = null, held = { 4: 0, 5: 0, 6: 0, 7: 0 };
+  const press = (id, v) => {
+    if (held[id] === v) return; held[id] = v;
+    try { window.EJS_emulator.gameManager.simulateInput(0, id, v); } catch (e) {}
+  };
+  const update = (t) => {
+    const r = base.getBoundingClientRect();
+    const sx = t.clientX - (r.left + r.width / 2), sy = t.clientY - (r.top + r.height / 2);
+    // vetor na tela -> vetor no jogo (giro horário de 90°: x_jogo = y_tela, y_jogo = -x_tela)
+    let cx = ROTATED ? sy : sx, cy = ROTATED ? -sx : sy;
+    const len = Math.hypot(cx, cy);
+    const k = len > RADIUS ? RADIUS / len : 1;
+    knob.style.transform = `translate(${cx * k}px, ${cy * k}px)`;
+    if (len < DEAD) { [4, 5, 6, 7].forEach((id) => press(id, 0)); return; }
+    const nx = cx / len, ny = cy / len;
+    press(4, ny < -DIAG ? 1 : 0); press(5, ny > DIAG ? 1 : 0);
+    press(6, nx < -DIAG ? 1 : 0); press(7, nx > DIAG ? 1 : 0);
+  };
+  const end = () => { touchId = null; knob.style.transform = ""; [4, 5, 6, 7].forEach((id) => press(id, 0)); };
+  base.addEventListener("touchstart", (e) => {
+    e.preventDefault(); const t = e.changedTouches[0]; touchId = t.identifier; update(t);
+  }, { passive: false });
+  base.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    for (const t of e.changedTouches) if (t.identifier === touchId) update(t);
+  }, { passive: false });
+  const onEnd = (e) => { for (const t of e.changedTouches) if (t.identifier === touchId) end(); };
+  base.addEventListener("touchend", onEnd); base.addEventListener("touchcancel", onEnd);
+  // mouse, para testar no PC
+  base.addEventListener("mousedown", (e) => {
+    update(e);
+    const mv = (ev) => update(ev), up = () => { end(); removeEventListener("mousemove", mv); removeEventListener("mouseup", up); };
+    addEventListener("mousemove", mv); addEventListener("mouseup", up);
+  });
 }
 
 // ---------- diagnóstico: separa "ROM com problema" de "emulador parado" ----------
