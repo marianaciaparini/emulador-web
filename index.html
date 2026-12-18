@@ -85,6 +85,26 @@
 <div id="rotate">Vire o celular de lado.</div>
 
 <script>
+// ---------- etiquetas de erro: separa "Wake Lock" (tela não apagar) de "som bloqueado" ----------
+// Os dois dão "NotAllowedError" no iPhone e a mensagem sozinha não diz qual foi.
+window.DIAG_TAGS = [];
+if (navigator.wakeLock && navigator.wakeLock.request) {
+  const origWL = navigator.wakeLock.request.bind(navigator.wakeLock);
+  navigator.wakeLock.request = (...a) => origWL(...a).catch((e) => {
+    DIAG_TAGS.push("wakelock negado (inofensivo: só impede a tela de apagar sozinha)");
+    // devolve um "lock" de mentira para o emulador seguir sem erro
+    return { released: false, type: "screen", release: () => Promise.resolve(), addEventListener() {}, removeEventListener() {} };
+  });
+}
+for (const AC of [window.AudioContext, window.webkitAudioContext]) {
+  if (!AC || !AC.prototype.resume || AC.prototype.__diag) continue;
+  const origResume = AC.prototype.resume;
+  AC.prototype.resume = function (...a) {
+    return origResume.apply(this, a).catch((e) => { DIAG_TAGS.push("SOM bloqueado: " + e.name); throw e; });
+  };
+  AC.prototype.__diag = true;
+}
+
 // Versão fixa do EmulatorJS (CDN). No S2 os arquivos passam a ser servidos e guardados em cache por aqui.
 const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";
 
@@ -180,7 +200,8 @@ function startDiag(core, file) {
     try { const f = gm.getFrameNum(); fps = f - prev; prev = f; frames = f; } catch (e) {}
     try { res = gm.getVideoDimensions("width") + "x" + gm.getVideoDimensions("height"); } catch (e) {}
     const st = !emu ? "carregando" : emu.failedToStart ? "FALHOU" : emu.started ? "rodando" : "iniciando";
-    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}`;
+    const tags = [...new Set(window.DIAG_TAGS)].join(" | ") || "—";
+    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}\norigem: ${tags}`;
   }, 1000);
 }
 </script>
