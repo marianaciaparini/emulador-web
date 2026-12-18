@@ -8,6 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#000000">
 <title>Emulador</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-512.png">
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #eee;
     font-family: -apple-system, system-ui, sans-serif; overflow: hidden;
@@ -343,7 +345,7 @@ function startDiag(core, file) {
     const st = !emu ? "carregando" : emu.failedToStart ? "FALHOU" : emu.started ? "rodando" : "iniciando";
     const tags = [...new Set(window.DIAG_TAGS)].join(" | ") || "—";
     const som = window.AUDIO_CTXS.map((c) => c.state).join(",") || "nenhum";
-    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}\norigem: ${tags}\nsom: ${som}`;
+    el.textContent = `${core} · ${(file.size/1048576).toFixed(1)} MB · ${st}\nquadros ${frames} (${fps}/s) · ${res}\nerro: ${lastErr}\norigem: ${tags}\nsom: ${som} · giro: ${ROTATED ? "pela página" : "do iPhone"}`;
   }, 1000);
 }
 </script>
