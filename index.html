@@ -280,6 +280,8 @@ function setupStick() {
 // Quadros parados ou erro = problema do emulador/aparelho.
 function startDiag(core, file) {
   const el = document.getElementById("diag");
+  // escondida por padrão (atrapalha o jogo); aparece só abrindo a página com ?diag no endereço
+  if (!/[?&#]diag\b/.test(location.href)) el.style.display = "none";
   let lastErr = "—";
   // Wake Lock negado é só o navegador recusando "não apagar a tela": não é erro do jogo
   const grab = (m) => { m = String(m); if (/Wake Lock/i.test(m)) return; lastErr = m.slice(0, 260); };
