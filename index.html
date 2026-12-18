@@ -68,7 +68,9 @@
   <h1>Emulador</h1>
   <p>SNES, Game Boy Color e GBA. Escolha a ROM no app Arquivos.</p>
   <label class="btn" for="rom">Abrir ROM</label>
-  <input id="rom" type="file" accept=".sfc,.smc,.gb,.gbc,.gba,.zip,.7z">
+  <!-- sem "accept": o iPhone não conhece .gba/.sfc/.gbc e deixa esses arquivos cinza (não clicáveis).
+       A extensão é conferida no JavaScript depois da escolha. -->
+  <input id="rom" type="file">
   <div id="err"></div>
 </div>
 
