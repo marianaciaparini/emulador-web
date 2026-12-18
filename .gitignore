@@ -1,0 +1,17 @@
+# Nunca publicar ROMs, saves, BIOS nem documentos internos
+*.sfc
+*.smc
+*.gb
+*.gbc
+*.gba
+*.zip
+*.7z
+*.sav
+*.srm
+*.state
+*.bin
+*.ips
+*.bps
+*.ups
+CLAUDE.md
+LOG.md

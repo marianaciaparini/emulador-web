@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>Emulador</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #eee;
+    font-family: -apple-system, system-ui, sans-serif; overflow: hidden;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+  /* ---------- tela inicial ---------- */
+  #home { position: fixed; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; }
+  #home h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: .5px; }
+  #home p { margin: 0; opacity: .6; font-size: 14px; max-width: 420px; }
+  .btn { display: inline-block; padding: 16px 28px; border-radius: 14px; background: #2b6cff;
+    color: #fff; font-size: 18px; font-weight: 600; cursor: pointer; border: 0; }
+  #rom { display: none; }
+  #err { color: #ff7b7b; font-size: 14px; min-height: 1em; }
+
+  /* ---------- tela de jogo ---------- */
+  #game { position: fixed; inset: 0; display: none; background: #000; }
+  #game.on { display: block; }
+  #player { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: #000; z-index: 999; font-size: 18px; padding: 30px; text-align: center; }
+  @media (orientation: portrait) { #game.on ~ #rotate { display: flex; } }
+
+  /* ---------- gamepad transparente por cima do jogo ---------- */
+  #player .ejs_virtualGamepad_parent { bottom: 0 !important; top: 0; height: 100%; pointer-events: none; }
+  #player .ejs_virtualGamepad_left,
+  #player .ejs_virtualGamepad_right,
+  #player .ejs_virtualGamepad_top,
+  #player .ejs_virtualGamepad_bottom { pointer-events: auto; }
+
+  /* analógico: área grande à esquerda, centrada na metade de baixo */
+  #player .ejs_virtualGamepad_left { left: calc(env(safe-area-inset-left) + 18px) !important;
+    bottom: 28px !important; width: 170px !important; height: 170px !important; }
+  /* botões: losango à direita */
+  #player .ejs_virtualGamepad_right { right: calc(env(safe-area-inset-right) + 18px) !important;
+    bottom: 28px !important; width: 170px !important; height: 170px !important; }
+  /* Start / Select embaixo, no meio */
+  #player .ejs_virtualGamepad_bottom { bottom: 6px !important; }
+
+  #player .ejs_virtualGamepad_button { width: 58px !important; height: 58px !important;
+    line-height: 58px !important; font-size: 20px; color: rgba(255,255,255,.85);
+    text-shadow: 0 0 3px #000;
+    /* escuro translúcido + borda clara: aparece tanto sobre tela branca quanto preta */
+    background: rgba(0,0,0,.28) !important; border: 1.5px solid rgba(255,255,255,.45) !important;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  #player .ejs_virtualGamepad_button_down { background: rgba(255,255,255,.35) !important; }
+  #player .b_start, #player .b_select { width: 64px !important; height: 26px !important;
+    line-height: 26px !important; font-size: 12px !important; border-radius: 13px !important; }
+  #player .b_l, #player .b_r { width: 76px !important; height: 34px !important;
+    line-height: 34px !important; border-radius: 12px !important; }
+  #player .b_stick { position: absolute; inset: 0; }
+  #player .nipple { opacity: .55 !important; }
+</style>
+</head>
+<body>
+
+<div id="home">
+  <h1>Emulador</h1>
+  <p>SNES, Game Boy Color e GBA. Escolha a ROM no app Arquivos.</p>
+  <label class="btn" for="rom">Abrir ROM</label>
+  <input id="rom" type="file" accept=".sfc,.smc,.gb,.gbc,.gba,.zip,.7z">
+  <div id="err"></div>
+</div>
+
+<div id="game"><div id="player"></div></div>
+<div id="rotate">Vire o celular de lado.</div>
+
+<script>
+// Versão fixa do EmulatorJS (CDN). No S2 os arquivos passam a ser servidos e guardados em cache por aqui.
+const EJS_DATA = "https://cdn.emulatorjs.org/4.2.3/data/";
+
+// extensão -> core do EmulatorJS
+const CORES = { sfc: "snes", smc: "snes", gb: "gb", gbc: "gb", gba: "gba" };
+
+// IDs do RetroPad (libretro): B=0 Y=1 Select=2 Start=3 Cima=4 Baixo=5 Esq=6 Dir=7 A=8 X=9 L=10 R=11
+const STICK = { type: "zone", id: "stick", location: "left", left: "50%", top: "50%",
+                joystickInput: false, color: "white", inputValues: [4, 5, 6, 7] };
+const START  = { type: "button", text: "Start",  id: "start",  location: "center", left: 66, input_value: 3, block: true };
+const SELECT = { type: "button", text: "Select", id: "select", location: "center", left: -6, input_value: 2, block: true };
+// losango de 170x170, botões de 58: centro de cada um a 56px do centro
+const POS = { top: [56, 0], left: [0, 56], right: [112, 56], bottom: [56, 112] };
+const btn = (text, id, v, p) => ({ type: "button", text, id, location: "right", left: POS[p][0], top: POS[p][1], input_value: v, bold: true });
+// "​" (espaço invisível) impede o EmulatorJS de traduzir L/R para "ESQ"/"DIR"
+const SHOULDER_L = { type: "button", text: "​L", id: "l", location: "left",  left: 0,  top: -60, input_value: 10, bold: true, block: true };
+const SHOULDER_R = { type: "button", text: "​R", id: "r", location: "right", left: 94, top: -60, input_value: 11, bold: true, block: true };
+
+const PADS = {
+  snes: [STICK, btn("X","x",9,"top"), btn("Y","y",1,"left"), btn("A","a",8,"right"), btn("B","b",0,"bottom"),
+         SHOULDER_L, SHOULDER_R, START, SELECT],
+  gba:  [STICK, btn("A","a",8,"right"), btn("B","b",0,"bottom"), SHOULDER_L, SHOULDER_R, START, SELECT],
+  gb:   [STICK, btn("A","a",8,"right"), btn("B","b",0,"bottom"), START, SELECT],
+};
+
+document.getElementById("rom").addEventListener("change", (ev) => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const name = file.name;
+  const ext = name.split(".").pop().toLowerCase();
+  let core = CORES[ext];
+  if (!core) {
+    // .zip/.7z: tenta pelo nome de dentro ("jogo.gba.zip") ou pergunta
+    const inner = name.toLowerCase().match(/\.(sfc|smc|gbc|gba|gb)\./);
+    core = inner ? CORES[inner[1]] : null;
+  }
+  if (!core) {
+    const pick = prompt("Que console é este arquivo? Digite snes, gbc ou gba", "gba");
+    core = { snes: "snes", gbc: "gb", gb: "gb", gba: "gba" }[(pick || "").trim().toLowerCase()];
+  }
+  if (!core) { document.getElementById("err").textContent = "Não reconheci o console de " + name; return; }
+  start(file, name, core);
+});
+
+function start(file, name, core) {
+  document.getElementById("home").style.display = "none";
+  document.getElementById("game").classList.add("on");
+
+  window.EJS_player = "#player";
+  window.EJS_core = core;
+  window.EJS_gameName = name.replace(/\.[^.]+$/, "");
+  window.EJS_gameUrl = file;               // File/Blob direto, sem upload para lugar nenhum
+  window.EJS_pathtodata = EJS_DATA;
+  window.EJS_startOnLoaded = true;
+  window.EJS_color = "#2b6cff";
+  window.EJS_language = "pt-BR";
+  window.EJS_VirtualGamepadSettings = PADS[core];
+
+  const s = document.createElement("script");
+  s.src = EJS_DATA + "loader.js";
+  s.onerror = () => { document.getElementById("err").textContent = "Não consegui baixar o emulador (sem internet?)."; };
+  document.body.appendChild(s);
+}
+</script>
+</body>
+</html>
